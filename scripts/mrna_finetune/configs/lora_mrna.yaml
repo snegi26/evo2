@@ -1,0 +1,34 @@
+# LoRA fine-tuning template, following NVIDIA BioNemo's Evo 2 fine-tuning
+# tutorial:
+# https://github.com/NVIDIA/bionemo-framework/blob/main/docs/docs/user-guide/examples/bionemo-evo2/fine-tuning-tutorial.ipynb
+#
+# Lower-cost alternative to evo2-7b-mrna-continued-pretrain.yml: use this when
+# the mRNA dataset is small, you have a single GPU, or you want a fast,
+# reversible adaptation to compare against full continued pretraining.
+# Field names follow BioNemo's NeMo-based config schema -- verify against the
+# BioNemo version you install, as this repo does not vendor that framework.
+
+restore_from_path: /path/to/evo2_7b_base.nemo
+
+peft:
+  peft_scheme: lora
+  lora_tuning:
+    # Hyena projection + mixer modules, not attention -- most of Evo 2's
+    # parameters live in the StripedHyena filters, so adapting only attention
+    # (as in typical transformer LoRA setups) would miss most of the model.
+    target_modules: ["hyena_short", "hyena_medium", "hyena_long", "mixer"]
+    adapter_dim: 16
+    adapter_dropout: 0.1
+
+data:
+  data_prefix: /path/to/mrna_corpus_tokenized
+  seq_length: 8192
+
+trainer:
+  max_steps: 5000
+  val_check_interval: 250
+
+optim:
+  lr: 3.0e-4
+  sched:
+    warmup_steps: 100

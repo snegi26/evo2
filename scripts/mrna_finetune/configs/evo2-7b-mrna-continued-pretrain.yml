@@ -1,0 +1,94 @@
+# Continued-pretraining template for domain-adapting Evo 2 7B on mRNA sequence.
+#
+# The architecture block below is copied verbatim from this repo's
+# evo2/configs/evo2-7b-8k.yml, since it must match the released evo2_7b_base
+# checkpoint exactly. The training-loop fields further down follow Savanna's
+# conventions (https://github.com/Zymrael/savanna), which is the framework
+# Evo 2 was pretrained with -- this repo only ships inference configs, so
+# verify field names against the Savanna version you install before using
+# this directly.
+#
+# Data: point `data_path` at the tokenized output of
+# data_prep/prepare_mrna_corpus.py (run through Savanna's
+# tools/preprocess_data.py with --tokenizer-type CharLevelTokenizer).
+
+model_name: shc-evo2-7b-8k-mrna-continued-pretrain
+
+# --- architecture (must match the evo2_7b_base checkpoint being restored) ---
+vocab_size: 512
+hidden_size: 4096
+num_filters: 4096
+hcl_layer_idxs: [2,6,9,13,16,20,23,27,30]
+hcm_layer_idxs: [1,5,8,12,15,19,22,26,29]
+hcs_layer_idxs: [0,4,7,11,14,18,21,25,28]
+attn_layer_idxs: [3,10,17,24,31]
+hcm_filter_length: 128
+hcl_filter_groups: 4096
+hcm_filter_groups: 256
+hcs_filter_groups: 256
+hcs_filter_length: 7
+num_layers: 32
+short_filter_length: 3
+num_attention_heads: 32
+short_filter_bias: false
+eps: 0.000001
+state_size: 16
+rotary_emb_base: 10000
+make_vocab_size_divisible_by: 8
+inner_size_multiple_of: 16
+inner_mlp_size: 11008
+proj_groups: 1
+hyena_filter_groups: 1
+column_split_hyena: False
+column_split: True
+interleave: True
+evo2_style_activations: True
+tie_embeddings: True
+mha_out_proj_bias: True
+hyena_out_proj_bias: True
+hyena_flip_x1x2: False
+qkv_proj_bias: False
+use_fp8_input_projections: True
+max_seqlen: 8192
+final_norm: True
+tokenizer_type: CharLevelTokenizer
+mlp_activation: gelu
+
+# --- checkpoint to continue from ---
+load: /path/to/evo2_7b_base.pt
+finetune: true
+
+# --- data ---
+data_path: /path/to/mrna_corpus_tokenized
+train_data_weights: [1.0]
+split: 98,1,1
+
+# --- optimization ---
+# Small LR + short schedule: this is domain adaptation on a corpus many
+# orders of magnitude smaller than the 8.8T-token OpenGenome2 pretraining
+# set, not pretraining from scratch. Watch validation loss closely for
+# catastrophic forgetting of general genomic competence.
+train_iters: 20000
+lr: 1.0e-5
+min_lr: 1.0e-6
+lr_decay_style: cosine
+warmup: 0.01
+lr_decay_iters: 20000
+weight_decay: 0.01
+optimizer: adam
+adam_beta1: 0.9
+adam_beta2: 0.95
+
+# --- parameter-efficient option: freeze early blocks, only tune the tail ---
+# Comment out to fully fine-tune all 32 layers; recommended default given the
+# corpus size mismatch above. Verify these keys exist in your Savanna version
+# -- if not, apply the equivalent via `requires_grad = False` on the loaded
+# module list before the training loop starts.
+freeze_layer_idxs: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]
+trainable_layer_idxs: [24,25,26,27,28,29,30,31]
+
+# --- checkpointing / eval ---
+save: /path/to/checkpoints/evo2-7b-mrna
+save_interval: 1000
+eval_interval: 500
+eval_iters: 50
